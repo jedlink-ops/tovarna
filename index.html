@@ -61,6 +61,7 @@ header.brand{background:#fff;border-bottom:1px solid #e3e7ee;padding:10px 14px;d
 .enc{background:repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 2px,rgba(0,0,0,.025) 2px 5px),linear-gradient(160deg,#dde0e3,#c7cbcf 55%,#d6d9dc);border:10px solid #f4f4f2;outline:1px solid #b9bec3;border-radius:18px;padding:12px 8px;box-shadow:inset 0 3px 10px rgba(0,0,0,.10),0 2px 6px rgba(0,0,0,.08)}
 @media(prefers-color-scheme:dark){.enc{border-color:#e9eae7}.enc .rh{color:#2d343c}}
 .enc .rh{color:#3c444d}
+.issues b{display:block;margin-bottom:4px}.issues p{margin:4px 0;font-size:14px}.issues p.bad{color:#d33a2c}.issues p.warn{color:#c87412}
 .catpick b{display:block;margin-bottom:6px;color:var(--acc,#3b86de)}details.manual summary{cursor:pointer;padding:8px 0;color:#667085;font-weight:600}
 .enc.cover .dev canvas{filter:none}.enc.cover .rail{gap:0}
 .enc.cover{background:linear-gradient(#fbfbf9,#efefeb);border-color:#d5d7d4}.enc.cover .npe{display:none}
@@ -347,7 +348,8 @@ function checks(){
   const kids=all.filter(d=>d.from===r.tag&&['j1','j3','rcbo'].includes(d.k));
   let u=by[r.from],guard=false;for(let i=0;u&&i<50;i++,u=by[u.from])if(['j1','j3','rcbo'].includes(u.k)&&+u.a<=+r.a)guard=true;
   const total=kids.reduce((s,d)=>s+ +d.a,0);
-  if(!guard&&total>+r.a)add('warn',r.tag+': součet jističů za chráničem ('+total+' A) je víc než jeho '+r.a+' A a před ním není přístroj do '+r.a+' A. Zkontroluj ochranu proti přetížení.')});
+  if(!guard&&total>+r.a){const need=num(S.sp.ina)||total,fc=findCat(r),big=fc?DEV[fc[0]].filter(x=>x.k===r.k&&String(x.ma)===String(r.ma)&&(x.rt||'')===(r.rt||'')&&+x.a>+r.a&&+x.a>=Math.min(need,+x.a)).sort((p,q)=>(+p.a>=need?0:1)-(+q.a>=need?0:1)||+p.a-+q.a)[0]:null;
+   add('warn',r.tag+': součet jističů za chráničem ('+total+' A) je víc než jeho '+r.a+' A a před ním není jistič do '+r.a+' A. Pokud je jistič do '+r.a+' A před rozvaděčem (např. u elektroměru), je to v pořádku. Jinak dej větší chránič.',big?['Chránič na '+big.a+' A',()=>{sel=r;const L=locate(r);if(L)row=L[0];swapDev(r,big)}]:null)}});
  {const mp=phaseMap(),A=mp.A,v=Object.values(A),mx=Math.max(...v),mn=Math.min(...v);if(mp.manual&&mx>0&&mx-mn>mx*.3)add('rec','Fáze jsou zatížené nerovnoměrně: '+Object.entries(A).map(([k,x])=>k+' '+x+' A').join(', ')+' (část fází je zadaná ručně).',['Rozložit fáze automaticky',()=>S.rows.flat().forEach(d=>{delete d.ph})])}
  return out}
 /* opravy jedním klepnutím */
@@ -596,7 +598,7 @@ function head(){
 function draw(){
  if(row>=S.rows.length)row=S.rows.length-1;
  autowire();boardSel();$('encbox').classList.toggle('cover',COVER);
- const ck=checks(),marks=new Map(),phs=phaseMap(),all0=S.rows.flat();
+ const ck=checks(),marks=new Map(),phs=phaseMap(),all0=S.rows.flat();LASTCK=ck;
  ck.forEach(([cl,t])=>{if((cl!=='bad'&&cl!=='warn')||/^Chybí kabel|^Na štítku/.test(t))return;all0.forEach(d=>{if(d.tag&&new RegExp('(^|[^A-Z0-9])'+d.tag+'(?![0-9])').test(t)&&marks.get(d)!=='bad')marks.set(d,cl)})});
  $('osHint').textContent=all0.length?'Klepni na + pro přidání, na přístroj pro úpravy. Podržením přístroj chytíš a přetáhneš jinam.':'Rozvaděč je prázdný. Klepni na + nebo začni šablonou v kroku Skříň.';
  $('encinfo').textContent=S.sp.encrows?'Skříň: '+S.sp.enc+' · '+S.sp.encrows+' × '+S.mods+' modulů · Pde '+String(S.sp.pde).replace('.',',')+' W':'Skříň nevybrána · '+S.rows.length+' × '+S.mods+' modulů';
@@ -628,6 +630,8 @@ function catPicker(d){const fc=findCat(d),kIdx=Math.max(0,KIND.findIndex(([,ks])
  sk.onchange=()=>{fillG();best()};sg.onchange=()=>best();si.onchange=()=>{if(si.value!=='')swapDev(d,DEV[sg.value][+si.value])};
  return el('div',{className:'card catpick',style:'grid-column:1/-1;margin:0 0 4px'},el('b',{textContent:fc?'Přístroj z katalogu':'Vybrat z katalogu'}),
   el('div',{className:'grid'},el('label',{},'Druh přístroje',sk),el('label',{style:'grid-column:1/-1'},'Výrobce a řada',sg),el('label',{style:'grid-column:1/-1'},'Typ',si)))}
+let LASTCK=[];
+const tagRe=t=>new RegExp('(^|[^A-Z0-9])'+t+'(?![0-9])');
 function editor(){
  const box=$('edit');$('editSheet').classList.toggle('on',!!sel);if(!sel)return;$('editTitle').textContent=sel.tag+' · '+[TYPES[sel.k].n,sel.brand,sel.model].filter(Boolean).join(' ');
  const d=sel,g=el('div',{className:'grid'});
@@ -640,6 +644,8 @@ function editor(){
     if(['ch','a','brand','model','ma','rt','w'].includes(k)&&String(d[k])!==i.value){if(d.cat&&!['brand','model'].includes(k))d.model=/^LTN/.test(d.model)?'LTN':'';d.pw='';d.cat=''}if(k==='pw')d.cat='';d[k]=i.value}
    draw()};
   g.append(el('label',{},n,i))};
+ {const iss=d.tag?LASTCK.filter(([cl,t])=>['bad','warn','rec'].includes(cl)&&tagRe(d.tag).test(t)):[];
+  if(iss.length)g.append(el('div',{className:'card issues',style:'grid-column:1/-1;margin:0 0 4px'},el('b',{textContent:iss.some(x=>x[0]==='bad')?'Chyba u přístroje':iss.some(x=>x[0]==='warn')?'Upozornění':'Doporučení'}),...iss.map(([cl,t,f])=>{const p=el('p',{className:cl,textContent:(cl==='bad'?'✖ ':cl==='rec'?'💡 ':'⚠ ')+t});if(f)p.append(fixBtn(f));return p})))}
  if(d.k!=='gap'){g.append(catPicker(d));field('tag','Označení');field('desc','Okruh / popis');
   {const pre=PRESET[d.k]||[];if(pre.length){g.append(el('div',{className:'chips',style:'grid-column:1/-1'},...pre.map(t=>el('button',{textContent:t,onclick:()=>{d.desc=t;if(!d.cable)d.cable=autoCable(d);draw()}}))))}}
   const FC=findCat(d),det=el('div',{className:'grid'}),M=(...a)=>{field(...a);if(FC)det.append(g.lastChild)};
