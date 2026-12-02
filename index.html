@@ -170,8 +170,8 @@ const TYPES={
 const HEAD=[['name','Název rozvaděče'],['cust','Zákazník'],['addr','Adresa'],['author','Zpracoval'],['date','Datum']];
 const SPEC=[['maddr','Adresa výrobce (Jedlink Elektro)'],['id','Typ / výrobní číslo'],['made','Datum výroby'],
  ['std','Norma',['ČSN EN IEC 61439-3','ČSN EN IEC 61439-2']],['un','Napětí Un'],['fn','Kmitočet fn'],['ina','Proud rozvaděče InA (A)'],['ip','Krytí IP'],['net','Síť',['TN-S','TN-C-S','TN-C','TT','IT']],['icc','Zkratová odolnost (kA)'],
- ['rdf','Soudobost vývodů RDF (0–1)'],['wire','Přirážka na vodiče a svorky (%)'],['enc','Skříň (typ)'],['encmax','Skříň: max. proud (A)'],['pde','Skříň: max. ztrátový výkon Pde (W)'],['ce','Značka CE na štítku',['ne','ano']]];
-const SPEC0={maker:'Jedlink Elektro',maddr:'',id:'',made:'',std:SPEC.find(x=>x[0]==='std')[2][0],un:'230/400 V AC',fn:'50 Hz',ina:'',ip:'',net:'TN-C-S',enc:'',encrows:'',enckey:'',encmax:'',encnote:'',icc:'',rdf:'1',wire:'20',pde:'',ce:'ne'};
+ ['rdf','Soudobost RDF (prázdné = podle ČSN EN 61439-3)'],['wire','Přirážka na vodiče a svorky (%)'],['enc','Skříň (typ)'],['encmax','Skříň: max. proud (A)'],['pde','Skříň: max. ztrátový výkon Pde (W)'],['ce','Značka CE na štítku',['ne','ano']]];
+const SPEC0={maker:'Jedlink Elektro',maddr:'',id:'',made:'',std:SPEC.find(x=>x[0]==='std')[2][0],un:'230/400 V AC',fn:'50 Hz',ina:'',ip:'',net:'TN-C-S',enc:'',encrows:'',enckey:'',encmax:'',encnote:'',icc:'',rdf:'',wire:'20',pde:'',ce:'ne'};
 const BRANDS=['','OEZ','ABB','Eaton','Schneider Electric','Hager','Noark','Schrack','Siemens','Legrand','jiná'];
 /* OEZ Minia LTN, W na pól, katalog MI01-2024-CZ */
 const LTN={B:{1:1.4,2:1.5,4:1.5,6:2.1,10:1.3,13:1.7,16:1.8,20:2.2,25:2.4,32:2.6,40:3.6,50:4.3,63:6,80:6.7},
@@ -291,20 +291,21 @@ function loss(d){
  return{p:null,src:''}}
 const isMain=d=>(d.k==='v1'||d.k==='v3')&&!d.from;
 /* kabely: průřez × jistič, úbytek napětí (ρ Cu 0,0225 Ω·mm²/m, proud = In) */
-const QS=[1.5,2.5,4,6,10,16,25,35,50],QLIM={1.5:16,2.5:25,4:32,6:40,10:50,16:63,25:80,35:100,50:125};
+const QS=[1.5,2.5,4,6,10,16,25,35,50],QLIM={1.5:16,2.5:20,4:32,6:40,10:50,16:63,25:80,35:100,50:125};
 function cabQ(d){const m=String(d.cable||'').replace(/\s/g,'').match(/(\d+)[x×](\d+(?:[.,]\d+)?)/i);return m?{n:+m[1],q:+m[2].replace(',','.')}:null}
 const tri=d=>poles(d).filter(x=>x[0]==='L').length>=3;
 function vdrop(d,q){const L=num(d.len),I=+d.a;if(!L||!I||!q)return null;return tri(d)?Math.sqrt(3)*L*I*0.0225/q/400*100:2*L*I*0.0225/q/230*100}
 const dropLim=d=>/svět|osvět|svítid/i.test(d.desc||'')?3:5;
-function cableFor(d){const a=+d.a;if(!a)return d.cable||'';const rec=a<=10?1.5:a<=16?2.5:a<=25?4:a<=32?6:a<=40?10:a<=63?16:a<=80?25:a<=100?35:50,ok=q=>q>=rec&&(vdrop(d,q)===null||vdrop(d,q)<=dropLim(d));const q=QS.find(ok)||50,c=cabQ(d),cores=c?c.n:(tri(d)?5:3);
+function cableFor(d){const a=+d.a;if(!a)return d.cable||'';const rec=a<=10?1.5:a<=20?2.5:a<=25?4:a<=32?6:a<=40?10:a<=63?16:a<=80?25:a<=100?35:50,ok=q=>q>=rec&&(vdrop(d,q)===null||vdrop(d,q)<=dropLim(d));const q=QS.find(ok)||50,c=cabQ(d),cores=c?c.n:(tri(d)?5:3);
  const pre=(String(d.cable||'').match(/^(.*?)\s*\d+\s*[x×]/i)||['',''])[1].trim()||'CYKY-J';return pre+' '+cores+'×'+String(q).replace('.',',')}
 const fq=q=>String(q).replace('.',',');
 function heat(){
  const sp=S.sp,list=S.rows.flat().filter(d=>d.k!=='gap');
- let rdf=num(sp.rdf);if(rdf===null||rdf>1||rdf===0)rdf=1;
+ const nOut=list.filter(d=>BRK.includes(d.k)||d.k==='xs').length,rdfAuto=nOut<=1?1:nOut<=3?.8:nOut<=5?.7:nOut<=9?.6:.5;
+ let rdf=num(sp.rdf);if(rdf===null||rdf>1||rdf<=0)rdf=rdfAuto;
  const wire=num(sp.wire)??0;let sum=0;const miss=[];
  list.forEach(d=>{const l=loss(d);if(l.p===null)miss.push(d.tag||TYPES[d.k].n);else sum+=l.p*(isMain(d)?1:rdf*rdf)});
- return{n:list.length,sum,total:sum*(1+wire/100),miss,rdf,wire,pde:num(sp.pde)}}
+ return{n:list.length,sum,total:sum*(1+wire/100),miss,rdf,auto:num(sp.rdf)===null||num(sp.rdf)>1||num(sp.rdf)<=0,nOut,wire,pde:num(sp.pde)}}
 function checks(){
  const out=[],all=S.rows.flat().filter(d=>d.k!=='gap'),by=Object.fromEntries(all.map(d=>[d.tag,d]));
  const add=(c,t,f)=>out.push([c,t,f]);let noRcd=[],noCab=[];
@@ -316,7 +317,6 @@ function checks(){
  if(!mains.length)add('warn','Chybí hlavní vypínač (vypínač bez nadřazeného přístroje).',['Přidat hlavní vypínač',addMain]);
  const ina=num(S.sp.ina),emax=num(S.sp.encmax);
  if(ina!==null&&emax!==null&&ina>emax)add('bad','InA '+ina+' A je víc, než snese skříň ('+emax+' A).',['Vybrat skříň na '+ina+' A',()=>biggerEnc({amps:ina})]);
- mains.forEach(m=>{if(emax!==null&&+m.a>emax)add('warn',m.tag+': '+m.a+' A je víc než max. proud skříně '+emax+' A.')});
  mains.forEach(m=>{if(ina!==null&&+m.a<ina)add('warn',m.tag+': hlavní vypínač '+m.a+' A je menší než InA '+ina+' A.',['Nastavit InA na '+m.a+' A',()=>{S.sp.ina=String(m.a);head()}])});
  all.forEach(d=>{
   const chain=[];let p=d,loop=false;if(!noRcd)noRcd=[];const v=new Set([d]);
@@ -328,21 +328,21 @@ function checks(){
   const par=chain[0];
   if(par&&['j3','rcd4','v3'].includes(d.k)&&['j1','rcd2','rcbo','v1'].includes(par.k))add('bad',d.tag+': třífázový přístroj napájený z jednofázového '+par.tag+'.');
   const brk=x=>['j1','j3','rcbo'].includes(x.k);
-  if(brk(d)){const up=chain.find(brk);if(up&&+up.a<=+d.a*1.6)add('warn',d.tag+' ('+d.ch+d.a+') za '+up.tag+' ('+up.ch+up.a+'): selektivita není zřejmá, ověř v tabulkách výrobce.');
+  if(brk(d)){const up=chain.find(brk);if(up&&+up.a<=+d.a*1.6)add('rec',d.tag+' ('+d.ch+d.a+') je za jističem '+up.tag+' ('+up.ch+up.a+'). Mezi jističi za sebou je selektivita jen částečná, při zkratu mohou vypnout oba. Pokud na tom záleží, podívej se do tabulek selektivity výrobce.');
    const c=cabQ(d),fx=()=>['Kabel '+cableFor(d),()=>{d.cable=cableFor(d)}];
-   if(c){const lim=QLIM[c.q];if(lim&&+d.a>lim)add('bad',d.tag+': jištění '+d.a+' A je na průřez '+fq(c.q)+' mm² moc.',fx());
-    else{const u=vdrop(d,c.q);if(u!==null&&u>dropLim(d))add('warn',d.tag+': úbytek napětí asi '+fmt(u)+' % ('+fq(d.len)+' m, '+d.cable+', při '+d.a+' A). Doporučeno nejvýš '+dropLim(d)+' % (ČSN 33 2000-5-52, příloha G).',fx())}}
+   if(c){const lim=QLIM[c.q];if(lim&&+d.a>lim)add('bad',d.tag+': jištění '+d.a+' A je na průřez '+fq(c.q)+' mm² moc. Při běžném uložení (ve zdi, v trubce) snese '+fq(c.q)+' mm² jistič nejvýš '+lim+' A.',fx());
+    else{const u=vdrop(d,c.q);if(u!==null&&u>dropLim(d))add('rec',d.tag+': úbytek napětí asi '+fmt(u)+' % ('+fq(d.len)+' m, '+d.cable+', při plném proudu jističe '+d.a+' A). Doporučeno nejvýš '+dropLim(d)+' % (ČSN 33 2000-5-52, příloha G).',fx())}}
    else noCab.push(d)}
   const rcd30=[d,...chain].some(x=>x.ma&&+x.ma<=30);
   const fr=['j1','j3','xs'].includes(d.k)?['Přidat chránič 30 mA',()=>addRcdBefore(d)]:null;
   if(!rcd30&&(d.k==='xs'||/zás/i.test(d.desc||'')))add('bad',d.tag+': zásuvkový okruh bez chrániče do 30 mA. ČSN 33 2000-4-41 (čl. 411.3.3) ho vyžaduje pro zásuvky do 32 A.',fr);
   else if(!rcd30&&/svět|osvět|svítid/i.test(d.desc||''))add('warn',d.tag+': světelný okruh bez chrániče do 30 mA. V domácnostech ho ČSN 33 2000-4-41 (čl. 411.3.4) vyžaduje.',fr);
   else if(!rcd30&&['j1','j3'].includes(d.k)&&+d.a<=32&&!d.desc)noRcd.push(d.tag)});
- if(noCab.length)add('warn','Chybí kabel u '+noCab.map(d=>d.tag).join(', ')+', průřez nejde zkontrolovat.',['Doplnit kabely podle jističů',()=>noCab.forEach(d=>{d.cable=cableFor(d)})]);
+ if(noCab.length)add('rec','Chybí kabel u '+noCab.map(d=>d.tag).join(', ')+', průřez nejde zkontrolovat.',['Doplnit kabely podle jističů',()=>noCab.forEach(d=>{d.cable=cableFor(d)})]);
  if(noRcd.length)add('rec','Bez chrániče do 30 mA: '+noRcd.join(', ')+'. Pokud jsou to zásuvky do 32 A nebo světla v domácnosti, podle ČSN 33 2000-4-41 tam chránič patří. Doplň popis okruhu, ať to umím rozlišit.');
  S.rows.forEach((r,ri)=>{let run=[];const flush=()=>{const b=run.filter(x=>BRK.includes(x.k));
-   if(b.length>=4){const n=b.length,kn=n<=3?.9:n<=5?.88:.85,ex=b.reduce((m,x)=>+x.a>+m.a?x:m);
-    add('rec','Řada '+(ri+1)+': '+n+(n<5?' jističe':' jističů')+' těsně vedle sebe ('+b[0].tag+'–'+b[n-1].tag+'). Vzájemně se ohřívají a výrobci kvůli tomu snižují zatížitelnost (OEZ u LMB: 4–5 ks ×0,88, víc ×0,85), takže z '+(ex.ch||'')+ex.a+' zbude asi '+String(Math.round(ex.a*kn*10)/10).replace('.',',')+' A. Zvaž volné místo mezi skupinami nebo to zohledni u kabelů.',S.mods-used(r)>=1?['Vložit volné místo doprostřed',()=>{const mid=b[Math.floor(n/2)];r.splice(r.indexOf(mid),0,gen('gap',{}))}]:null)}run=[]};
+   if(b.length>=6&&heat().rdf>.7){const n=b.length,kn=n<=3?.9:n<=5?.88:.85,ex=b.reduce((m,x)=>+x.a>+m.a?x:m);
+    add('rec','Řada '+(ri+1)+': '+n+(n<5?' jističe':' jističů')+' těsně vedle sebe ('+b[0].tag+'–'+b[n-1].tag+'). Vzájemně se ohřívají a výrobci kvůli tomu snižují zatížitelnost (OEZ u LMB: 4–5 ks ×0,88, víc ×0,85), takže z '+(ex.ch||'')+ex.a+' zbude asi '+String(Math.round(ex.a*kn*10)/10).replace('.',',')+' A. Při zadané soudobosti '+String(heat().rdf).replace('.',',')+' to může vadit; zvaž volné místo mezi skupinami.',S.mods-used(r)>=1?['Vložit volné místo doprostřed',()=>{const mid=b[Math.floor(n/2)];r.splice(r.indexOf(mid),0,gen('gap',{}))}]:null)}run=[]};
   r.forEach(x=>{if(x.k==='gap')flush();else run.push(x)});flush()});
  all.filter(d=>d.k==='rcd2'||d.k==='rcd4').forEach(r=>{
   const kids=all.filter(d=>d.from===r.tag&&['j1','j3','rcbo'].includes(d.k));
@@ -371,7 +371,7 @@ function biggerEnc({pde,amps}){const all=S.rows.flat(),need=all.reduce((a,d)=>a+
 const fixBtn=f=>el('button',{className:'fixb',textContent:'🔧 '+f[0],onclick:()=>{f[1]();draw()}});
 function panels(){
  const h=heat(),c=checks(),box=$('check'),p=(cl,t)=>el('p',{className:cl,textContent:t});
- const lines=[p('','Ztrátový výkon: '+fmt(h.total)+' W (přístroje '+fmt(h.sum)+' W + '+h.wire+' % přirážka, RDF '+String(h.rdf).replace('.',',')+')')];
+ const lines=[p('','Ztrátový výkon: '+fmt(h.total)+' W (přístroje '+fmt(h.sum)+' W + '+h.wire+' % přirážka, RDF '+String(h.rdf).replace('.',',')+(h.auto?' podle ČSN EN 61439-3 pro '+h.nOut+(h.nOut<5?' vývody':' vývodů'):'')+')')];
  if(S.sp.encnote)lines.push(p('',S.sp.enc+': '+S.sp.encnote));
  if(h.miss.length)lines.push(p('','Bez údaje o ztrátách (nepočítáno): '+h.miss.join(', ')));
  {const bs=[...new Set(S.rows.flat().map(d=>d.brand).filter(Boolean))];if(bs.length>1)lines.push(p('','Přístroje od více výrobců ('+bs.join(', ')+'): propojovací lišty a tabulky selektivity platí jen v rámci jednoho výrobce.'))}
@@ -571,7 +571,7 @@ function devCanvas(d,bus,o={}){const W0=d.w*MW,H0=o.wires?204:180,r=Math.min(3,w
 const blank=()=>({head:{name:'RH1',cust:'',addr:'',author:'',date:new Date().toLocaleDateString('cs-CZ')},mods:18,rows:[[],[]],sp:{...SPEC0,maddr:(()=>{try{return localStorage.getItem('rozv-addr')||''}catch(e){return''}})()}});
 let S=blank(),row=0,sel=null;
 function valid(p){return p&&p.head&&Array.isArray(p.rows)&&p.rows.length&&p.rows.every(r=>Array.isArray(r)&&r.every(d=>d&&TYPES[d.k]&&d.w>0))&&p.mods>0}
-const fix=p=>{p.sp={...SPEC0,...p.sp,maker:'Jedlink Elektro'};const fl=p.rows.flat();if(!fl.some(d=>'manual' in d))fl.forEach(d=>d.manual=!!d.from);for(const k in p.sp)p.sp[k]=String(p.sp[k]??'');return p};
+const fix=p=>{p.sp={...SPEC0,...p.sp,maker:'Jedlink Elektro'};const fl=p.rows.flat();if(!fl.some(d=>'manual' in d))fl.forEach(d=>d.manual=!!d.from);for(const k in p.sp)p.sp[k]=String(p.sp[k]??'');if(p.sp.rdf==='1')p.sp.rdf='';return p};
 try{const p=JSON.parse(localStorage.getItem('rozv'));if(valid(p))S=fix(p)}catch(e){}
 let BOARDS=[S],cur=0;
 try{const a=JSON.parse(localStorage.getItem('rozv-all'));if(a&&Array.isArray(a.boards)&&a.boards.length&&a.boards.every(valid)){BOARDS=a.boards.map(fix);cur=Math.min(Math.max(a.cur|0,0),BOARDS.length-1);S=BOARDS[cur]}}catch(e){}
