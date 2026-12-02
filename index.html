@@ -347,9 +347,10 @@ function checks(){
  all.filter(d=>d.k==='rcd2'||d.k==='rcd4').forEach(r=>{
   const kids=all.filter(d=>d.from===r.tag&&['j1','j3','rcbo'].includes(d.k));
   let u=by[r.from],guard=false;for(let i=0;u&&i<50;i++,u=by[u.from])if(['j1','j3','rcbo'].includes(u.k)&&+u.a<=+r.a)guard=true;
-  const total=kids.reduce((s,d)=>s+ +d.a,0);
-  if(!guard&&total>+r.a){const need=num(S.sp.ina)||total,fc=findCat(r),big=fc?DEV[fc[0]].filter(x=>x.k===r.k&&String(x.ma)===String(r.ma)&&(x.rt||'')===(r.rt||'')&&+x.a>+r.a&&+x.a>=Math.min(need,+x.a)).sort((p,q)=>(+p.a>=need?0:1)-(+q.a>=need?0:1)||+p.a-+q.a)[0]:null;
-   add('warn',r.tag+': součet jističů za chráničem ('+total+' A) je víc než jeho '+r.a+' A a před ním není jistič do '+r.a+' A. Pokud je jistič do '+r.a+' A před rozvaděčem (např. u elektroměru), je to v pořádku. Jinak dej větší chránič.',big?['Chránič na '+big.a+' A',()=>{sel=r;const L=locate(r);if(L)row=L[0];swapDev(r,big)}]:null)}});
+  let total=kids.reduce((s,d)=>s+ +d.a,0),perPh='';if(r.k==='rcd4'){const pm=phaseMap(),A={L1:0,L2:0,L3:0};kids.forEach(d=>(pm.get(d)||[]).forEach(p=>{if(A[p]!==undefined)A[p]+=+d.a}));const mx=Object.entries(A).sort((x,y)=>y[1]-x[1])[0];total=mx[1];perPh=' na fázi '+mx[0]}
+  const n=kids.length,rdf=n<=1?1:n<=3?.8:n<=5?.7:n<=9?.6:.5,load=Math.round(total*rdf*10)/10,ina=num(S.sp.ina);if(ina&&ina<=+r.a)guard=true;
+  if(!guard&&load>+r.a){const fc=findCat(r),big=fc?DEV[fc[0]].filter(x=>x.k===r.k&&String(x.ma)===String(r.ma)&&(x.rt||'')===(r.rt||'')&&+x.a>+r.a).sort((p,q)=>(+p.a>=load?0:1)-(+q.a>=load?0:1)||+p.a-+q.a)[0]:null;
+   add('rec',r.tag+': za chráničem '+r.a+' A je '+n+(n<5?' jističe':' jističů')+' (součet'+perPh+' '+total+' A, se soudobostí RDF '+String(rdf).replace('.',',')+' asi '+String(load).replace('.',',')+' A). Je to víc než '+r.a+' A a před ním není jistič do '+r.a+' A. Pokud je takový jistič před rozvaděčem, vyplň InA a hláška zmizí.',big?['Chránič na '+big.a+' A',()=>{sel=r;const L=locate(r);if(L)row=L[0];swapDev(r,big)}]:null)}});
  {const mp=phaseMap(),A=mp.A,v=Object.values(A),mx=Math.max(...v),mn=Math.min(...v);if(mp.manual&&mx>0&&mx-mn>mx*.3)add('rec','Fáze jsou zatížené nerovnoměrně: '+Object.entries(A).map(([k,x])=>k+' '+x+' A').join(', ')+' (část fází je zadaná ručně).',['Rozložit fáze automaticky',()=>S.rows.flat().forEach(d=>{delete d.ph})])}
  return out}
 /* opravy jedním klepnutím */
